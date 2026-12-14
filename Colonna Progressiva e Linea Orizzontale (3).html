@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Colonna Progressiva & Linea Orizzontale</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Impostazioni base e tipografia */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Linea orizzontale rossa posizionata in percentuale rispetto al contenitore */
+    .progr-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background-color: #ef4444;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+      transform: translateY(-50%);
+      pointer-events: none;
+      z-index: 20;
+      transition: top 0.08s linear;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+
+  <!-- Barra superiore semplice con controllo valore esterno e caricamento PDF locale -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-white">Progressiva FL 113 — Linea Orizzontale</h1>
+        <p class="text-xs text-slate-400">Valori da 0,000 a 21,157 km • Inserisci un valore per spostare la linea</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Input diretto del valore esterno in km -->
+        <label for="kmInput" class="text-xs text-slate-300 font-medium">Valore (km):</label>
+        <input
+          id="kmInput"
+          type="text"
+          value="2,700"
+          class="mono w-24 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-red-500"
+        />
+        <button
+          id="btnApplyKm"
+          type="button"
+          class="rounded-lg bg-red-600 hover:bg-red-500 active:scale-95 px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+        >
+          Posiziona linea
+        </button>
+      </div>
+    </div>
+
+    <!-- Slider rapido -->
+    <div class="max-w-4xl mx-auto mt-2.5 flex items-center gap-3">
+      <span class="mono text-xs text-slate-400">0,000</span>
+      <input
+        id="kmSlider"
+        type="range"
+        min="0"
+        max="21.157"
+        step="0.001"
+        value="2.700"
+        class="w-full accent-red-500 cursor-pointer"
+        aria-label="Cursore progressiva"
+      />
+      <span class="mono text-xs text-slate-400">21,157</span>
+    </div>
+  </header>
+
+  <!-- Area principale -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- Avviso non bloccante per messaggi o errori -->
+    <div id="msgBox" class="hidden rounded-xl border border-amber-500/40 bg-amber-950/50 px-4 py-2.5 text-xs text-amber-200"></div>
+
+    <!-- Lettura sintetica della posizione corrente -->
+    <div class="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <span class="text-xs uppercase tracking-wider text-slate-400">Posizione linea</span>
+        <div id="statusText" class="text-sm sm:text-base font-semibold text-white mt-0.5">
+          km 2,700 — tra 2,512 e 4,165
+        </div>
+      </div>
+      <span id="kmBadge" class="mono rounded-lg bg-red-600/20 border border-red-500/40 px-3 py-1 text-sm font-bold text-red-300">
+        km 2,700
+      </span>
+    </div>
+
+    <!-- Tabella semplice con la colonna "Progressive" e la linea orizzontale rossa -->
+    <section class="rounded-2xl bg-white text-slate-900 shadow-xl overflow-hidden border border-slate-700">
+      <div class="bg-slate-100 border-b border-slate-300 px-4 py-2.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-700">
+        <span>Colonna Progressive</span>
+        <span>Località / Riferimento</span>
+      </div>
+
+      <!-- Contenitore relativo su cui scorre la linea orizzontale rossa -->
+      <div id="tableStage" class="relative divide-y divide-slate-200">
+        <!-- Linea orizzontale rossa -->
+        <div id="horizontalLine" class="progr-line" style="top: 15%;"></div>
+
+        <!-- Le righe vengono generate via JS dalla lista delle progressive del PDF -->
+        <div id="progressiveRows"></div>
+      </div>
+    </section>
+
+    <!-- Sezione PDF su GitHub Pages / server HTTP con linea orizzontale sovrapposta -->
+    <section id="githubPdfSection" class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-white">PDF di riferimento (GitHub Pages)</h2>
+          <p id="githubPdfInfo" class="text-xs text-slate-400">
+            Cerca <code class="text-slate-200">FL_FN_CT_22_26_pag_1_km_2_700_3.pdf</code> nella stessa cartella di <code class="text-slate-200">index.html</code>
+          </p>
+        </div>
+        <button
+          id="btnRetryGithubPdf"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
+        >
+          Riprova caricamento PDF
+        </button>
+      </div>
+
+      <div id="githubPdfFrameBox" class="hidden relative w-full h-[540px] rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
+        <div id="pdfOverlayLine" class="progr-line" style="top: 15%;"></div>
+        <iframe
+          id="githubPdfFrame"
+          title="PDF Fascicolo Linee"
+          class="w-full h-full border-0 bg-white"
+        ></iframe>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Valori della colonna "Progressive" estratti dal PDF (in km)
+      const PROGRESSIVE_ITEMS = [
+        { km: 0.000, label: "0,000", desc: "MILANO CADORNA (1)" },
+        { km: 0.662, label: "0,662", desc: "km" },
+        { km: 0.763, label: "0,763", desc: "Inizio zona codificata" },
+        { km: 0.909, label: "0,909", desc: "PBA 3A" },
+        { km: 1.720, label: "1,720", desc: "Milano Domodossola" },
+        { km: 1.837, label: "1,837", desc: "PBA 5A" },
+        { km: 2.512, label: "2,512", desc: "PBA 7A" },
+        { km: 4.165, label: "4,165", desc: "MILANO BOVISA POLITECNICO" },
+        { km: 5.226, label: "5,226", desc: "km" },
+        { km: 5.823, label: "5,823", desc: "PBA 17A" },
+        { km: 6.339, label: "6,339", desc: "Milano Quarto Oggiaro (4)" },
+        { km: 8.162, label: "8,162", desc: "NOVATE MILANESE (5)" },
+        { km: 9.472, label: "9,472", desc: "Bollate Centro (4)" },
+        { km: 9.625, label: "9,625", desc: "PBA 23A" },
+        { km: 10.857, label: "10,857", desc: "Bollate Nord (4)" },
+        { km: 10.990, label: "10,990", desc: "PBA 25A" },
+        { km: 12.497, label: "12,497", desc: "PBA 27A" },
+        { km: 13.496, label: "13,496", desc: "Garbagnate Parco delle Groane (4)" },
+        { km: 14.788, label: "14,788", desc: "GARBAGNATE MILANESE (7)" },
+        { km: 16.141, label: "16,141", desc: "PBA 33A" },
+        { km: 16.408, label: "16,408", desc: "Cesate (4)" },
+        { km: 17.331, label: "17,331", desc: "PBA 35A" },
+        { km: 17.448, label: "17,448", desc: "Caronno Pertusella (4)" },
+        { km: 18.769, label: "18,769", desc: "PBA 37A" },
+        { km: 19.306, label: "19,306", desc: "Saronno Sud (4)" },
+        { km: 20.264, label: "20,264", desc: "Deviatoi ingresso Saronno" },
+        { km: 21.157, label: "21,157", desc: "SARONNO (8)" }
+      ];
+
+      const MIN_KM = 0.000;
+      const MAX_KM = 21.157;
+
+      // Riferimenti DOM
+      const rowsContainer = document.getElementById("progressiveRows");
+      const tableStage = document.getElementById("tableStage");
+      const horizontalLine = document.getElementById("horizontalLine");
+      const kmInput = document.getElementById("kmInput");
+      const kmSlider = document.getElementById("kmSlider");
+      const btnApplyKm = document.getElementById("btnApplyKm");
+      const statusText = document.getElementById("statusText");
+      const kmBadge = document.getElementById("kmBadge");
+      const msgBox = document.getElementById("msgBox");
+      const githubPdfSection = document.getElementById("githubPdfSection");
+      const githubPdfInfo = document.getElementById("githubPdfInfo");
+      const githubPdfFrameBox = document.getElementById("githubPdfFrameBox");
+      const githubPdfFrame = document.getElementById("githubPdfFrame");
+      const pdfOverlayLine = document.getElementById("pdfOverlayLine");
+      const btnRetryGithubPdf = document.getElementById("btnRetryGithubPdf");
+
+      const GITHUB_PDF_FILENAME = "FL_FN_CT_22_26_pag_1_km_2_700_3.pdf";
+
+      let rowElements = [];
+
+      // Mostra un messaggio visibile nella pagina (mai alert)
+      function showMessage(text) {
+        msgBox.textContent = text;
+        msgBox.classList.remove("hidden");
+      }
+
+      function hideMessage() {
+        msgBox.classList.add("hidden");
+      }
+
+      // Formatta un numero con virgola a 3 decimali
+      function formatKm(val) {
+        return Number(val).toFixed(3).replace(".", ",");
+      }
+
+      // Crea le righe della colonna "Progressive"
+      function buildRows() {
+        rowsContainer.innerHTML = "";
+        rowElements = PROGRESSIVE_ITEMS.map((item, idx) => {
+          const row = document.createElement("div");
+          row.className = "grid grid-cols-12 items-center px-4 py-2 text-xs sm:text-sm hover:bg-amber-50/70 transition";
+          row.dataset.km = String(item.km);
+
+          const colProgr = document.createElement("div");
+          colProgr.className = "col-span-5 sm:col-span-4 mono font-bold text-slate-900";
+          colProgr.textContent = item.label;
+
+          const colDesc = document.createElement("div");
+          colDesc.className = "col-span-7 sm:col-span-8 text-slate-700 truncate";
+          colDesc.textContent = item.desc;
+
+          row.appendChild(colProgr);
+          row.appendChild(colDesc);
+          rowsContainer.appendChild(row);
+
+          return {
+            el: row,
+            km: item.km,
+            label: item.label,
+            desc: item.desc,
+            index: idx
+          };
+        });
+      }
+
+      // Calcola la coordinata Y in pixel all'interno di tableStage interpolando tra due righe consecutive
+      function computeLineTopPx(km) {
+        if (!rowElements.length || !tableStage) return 0;
+
+        const stageRect = tableStage.getBoundingClientRect();
+        const getRowCenterY = (rowObj) => {
+          const r = rowObj.el.getBoundingClientRect();
+          return (r.top - stageRect.top) + (r.height / 2);
+        };
+
+        if (km <= rowElements[0].km) {
+          return getRowCenterY(rowElements[0]);
+        }
+
+        const lastIdx = rowElements.length - 1;
+        if (km >= rowElements[lastIdx].km) {
+          return getRowCenterY(rowElements[lastIdx]);
+        }
+
+        for (let i = 0; i < lastIdx; i++) {
+          const a = rowElements[i];
+          const b = rowElements[i + 1];
+          if (km >= a.km && km <= b.km) {
+            const span = b.km - a.km;
+            const ratio = span > 0 ? (km - a.km) / span : 0;
+            const yA = getRowCenterY(a);
+            const yB = getRowCenterY(b);
+            return yA + ratio * (yB - yA);
+          }
+        }
+
+        return 0;
+      }
+
+      // Descrive tra quali valori della colonna "Progressive" si trova il valore esterno
+      function describeInterval(km) {
+        for (let i = 0; i < PROGRESSIVE_ITEMS.length; i++) {
+          if (Math.abs(km - PROGRESSIVE_ITEMS[i].km) < 0.0005) {
+            return `km ${formatKm(km)} — su ${PROGRESSIVE_ITEMS[i].label} (${PROGRESSIVE_ITEMS[i].desc})`;
+          }
+        }
+        for (let i = 0; i < PROGRESSIVE_ITEMS.length - 1; i++) {
+          const a = PROGRESSIVE_ITEMS[i];
+          const b = PROGRESSIVE_ITEMS[i + 1];
+          if (km > a.km && km < b.km) {
+            return `km ${formatKm(km)} — tra ${a.label} e ${b.label}`;
+          }
+        }
+        return `km ${formatKm(km)}`;
+      }
+
+      // Posiziona la linea orizzontale in base al valore esterno
+      function setExternalValue(rawValue, syncInput = true) {
+        const cleaned = String(rawValue).trim().replace(",", ".");
+        const parsed = parseFloat(cleaned);
+
+        if (Number.isNaN(parsed)) {
+          showMessage("Inserisci un numero valido (esempio: 2,700 o 2.700).");
+          return;
+        }
+
+        const clamped = Math.max(MIN_KM, Math.min(MAX_KM, parsed));
+        if (parsed < MIN_KM || parsed > MAX_KM) {
+          showMessage(`Valore portato nell'intervallo disponibile: ${formatKm(clamped)} km.`);
+        } else {
+          hideMessage();
+        }
+
+        const topPx = computeLineTopPx(clamped);
+        horizontalLine.style.top = `${topPx}px`;
+
+        // Aggiorna anche la posizione percentuale della linea sopra il riquadro PDF (se visibile)
+        const stageHeight = tableStage ? tableStage.getBoundingClientRect().height : 0;
+        if (stageHeight > 0 && pdfOverlayLine) {
+          const pct = Math.max(0, Math.min(100, (topPx / stageHeight) * 100));
+          pdfOverlayLine.style.top = `${pct}%`;
+        }
+
+        const formatted = formatKm(clamped);
+        kmBadge.textContent = `km ${formatted}`;
+        statusText.textContent = describeInterval(clamped);
+        kmSlider.value = clamped.toFixed(3);
+
+        if (syncInput) {
+          kmInput.value = formatted;
+        }
+      }
+
+      // API globale opzionale per inviare un valore esterno anche da script o console
+      window.posizionaLineaProgressiva = function (val) {
+        setExternalValue(val, true);
+      };
+
+      // Eventi per impostare il valore esterno
+      btnApplyKm.addEventListener("click", () => {
+        setExternalValue(kmInput.value, true);
+      });
+
+      kmInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          setExternalValue(kmInput.value, true);
+        }
+      });
+
+      kmSlider.addEventListener("input", () => {
+        setExternalValue(kmSlider.value, true);
+      });
+
+      // Ricalcola la posizione in pixel della linea al ridimensionamento della finestra
+      window.addEventListener("resize", () => {
+        setExternalValue(kmSlider.value, false);
+      });
+
+      // Carica automaticamente il PDF dalla stessa cartella quando ospitato su GitHub Pages / HTTP
+      async function loadGithubPdfIfAvailable() {
+        if (window.location.protocol === "file:") {
+          githubPdfFrameBox.classList.add("hidden");
+          githubPdfInfo.textContent =
+            "Modalità file locale (file://): carica index.html e " +
+            GITHUB_PDF_FILENAME +
+            " su GitHub Pages (o un server HTTP) per visualizzare il PDF qui sotto.";
+          return;
+        }
+
+        try {
+          const response = await fetch(GITHUB_PDF_FILENAME, { cache: "no-store" });
+          if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+          }
+          const pdfBlob = await response.blob();
+          const blobUrl = URL.createObjectURL(pdfBlob);
+          githubPdfFrame.src = blobUrl;
+          githubPdfFrameBox.classList.remove("hidden");
+          githubPdfInfo.textContent = "Caricato da repository: " + GITHUB_PDF_FILENAME;
+        } catch (err) {
+          githubPdfFrameBox.classList.add("hidden");
+          githubPdfInfo.textContent =
+            "File " +
+            GITHUB_PDF_FILENAME +
+            " non trovato accanto a index.html in questa vista/repository.";
+        }
+      }
+
+      if (btnRetryGithubPdf) {
+        btnRetryGithubPdf.addEventListener("click", () => {
+          loadGithubPdfIfAvailable();
+        });
+      }
+
+      // Avvio iniziale
+      buildRows();
+      requestAnimationFrame(() => {
+        setExternalValue(2.700, true);
+        loadGithubPdfIfAvailable();
+      });
+    })();
+  </script>
+</body>
+</html>
